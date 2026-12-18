@@ -33,12 +33,22 @@ h1{position:fixed;top:max(14px,env(safe-area-inset-top));left:0;right:0;margin:0
 <button id="gesture" type="button">开启手势</button>
 <label>放入照片<input id="photo" type="file" accept="image/*" multiple></label>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
 const canvas=$('c'),statusEl=$('status'),tip=$('tip');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+function showTip(t,ms){tip.textContent=t;tip.style.display='block';if(ms)setTimeout(()=>tip.style.display='none',ms);}
+function loadScript(src,ms=10000){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.crossOrigin='anonymous';const t=setTimeout(()=>{s.remove();no(new Error('timeout'))},ms);s.onload=()=>{clearTimeout(t);ok()};s.onerror=()=>{clearTimeout(t);s.remove();no(new Error('fail'))};document.head.appendChild(s);});}
+async function loadAny(urls,ok){for(const u of urls){try{await loadScript(u);if(!ok||ok())return u;}catch(e){}}throw new Error('all failed');}
+addEventListener('error',e=>showTip('出错了：'+(e.message||'脚本错误')));
+const THREE_URLS=['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js','https://registry.npmmirror.com/three/0.128.0/files/build/three.min.js','https://unpkg.com/three@0.128.0/build/three.min.js','https://fastly.jsdelivr.net/npm/three@0.128.0/build/three.min.js','https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'];
+const MP_BASES=['https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/','https://registry.npmmirror.com/@mediapipe/hands/0.4.1675469240/files/','https://unpkg.com/@mediapipe/hands@0.4.1675469240/','https://fastly.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'];
+const prevStatus=statusEl.textContent;
+statusEl.textContent='正在加载圣诞树…';
+loadAny(THREE_URLS,()=>!!window.THREE).then(()=>{statusEl.textContent=prevStatus;start();}).catch(()=>{statusEl.textContent='圣诞树没加载出来';showTip('3D 引擎下载失败，可能是当前网络连不上这些 CDN。换个网络（比如关掉或打开 VPN、换 Wi-Fi/流量）后刷新试试。');});
+function start(){
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});}catch(e){showTip('这个浏览器没法用 WebGL 3D。请用手机自带的 Safari 或 Chrome 打开，不要用微信等 App 内置浏览器。');return;}
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setClearColor(0x04070d,1);
 const scene=new THREE.Scene();
@@ -190,9 +200,6 @@ renderer.render(scene,camera);
 requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-function showTip(t){tip.textContent=t;tip.style.display='block';}
-function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.crossOrigin='anonymous';s.onload=ok;s.onerror=no;document.head.appendChild(s);});}
-const MP='https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';
 const gBtn=$('gesture');
 let busy=false;
 gBtn.addEventListener('click',async()=>{
@@ -204,12 +211,13 @@ try{
 stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480}});
 }catch(err){
 busy=false;gBtn.textContent='开启手势';
-showTip('没能打开摄像头。请在浏览器设置里允许这个网站使用摄像头后再试。现在可以先用触屏：拖动旋转，点一下聚散。');
-setTimeout(()=>tip.style.display='none',9000);return;
+showTip('没能打开摄像头。请在浏览器里允许这个网站使用摄像头后再试。现在可以先用触屏：拖动旋转，点一下聚散。',9000);return;
 }
 try{
 statusEl.textContent='正在加载手势识别模型…';
-await loadScript(MP+'hands.js');
+let MP='';
+for(const b of MP_BASES){try{await loadScript(b+'hands.js',12000);if(window.Hands){MP=b;break;}}catch(e){}}
+if(!MP)throw new Error('mp');
 const hands=new Hands({locateFile:f=>MP+f});
 hands.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:0.6,minTrackingConfidence:0.5});
 hands.onResults(onHands);
@@ -220,7 +228,7 @@ const loop=async()=>{if(video.readyState>=2){try{await hands.send({image:video})
 loop();
 }catch(err){
 busy=false;gBtn.textContent='开启手势';stream.getTracks().forEach(t=>t.stop());
-showTip('手势模型加载失败，请检查网络后再试。');setTimeout(()=>tip.style.display='none',6000);
+statusEl.textContent='手势模型没加载出来';showTip('手势识别模型下载失败，可能是网络连不上 CDN。换个网络后刷新再试。',8000);
 }
 });
 const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -238,6 +246,7 @@ const cx=1-lm[9].x,cy=lm[9].y;
 spinTarget=(cx-0.5)*0.09;
 tiltTarget=(cy-0.5)*0.6;
 if(g!==lastGesture){lastGesture=g;statusEl.textContent=g||'张开手掌：散开 · 握拳：聚成树';}
+}
 }
 }
 </script>
