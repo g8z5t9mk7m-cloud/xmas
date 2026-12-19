@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>手势圣诞树</title>
-<meta name="claude:search" content="一棵由近两万个发光粒子组成的精致3D圣诞树，带闪烁的彩灯串、玻璃彩球、礼物盒、雪地和流星。握拳聚成树、张开手掌炸成星海，也可以触屏拖动旋转、上传照片挂到树上。点一下树顶的星星会放烟花、粒子变成爱心并奏响八音盒音乐。类似抖音上流行的手势交互粒子圣诞树。">
+<meta name="claude:search" content="一棵由近两万个粒子组成的精致3D圣诞树，带暖光灯串、玻璃彩球、礼物盒、雪地和流星。握拳聚成树、张开手掌炸成星海，也可以触屏拖动旋转。照片会同步保存，打开同一链接的人都能看到彼此挂上的照片，还能开一棵新树分享给别人。点一下树顶的星星会放烟花、粒子变成爱心并奏响八音盒音乐。类似抖音上流行的手势交互粒子圣诞树。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -24,6 +24,7 @@ h1{position:fixed;top:max(12px,env(safe-area-inset-top));left:0;right:0;margin:0
 #count{display:inline-block;padding:3px 12px;border-radius:12px;border:1px solid rgba(255,216,138,.3);background:rgba(10,14,24,.45);color:var(--gold);font:14px "Noto Serif SC",serif;letter-spacing:.05em}
 #status{margin-top:6px;color:var(--dim);font-size:13px}
 #hint{margin-top:4px;color:#ffe3a6;font-size:13px;opacity:0;transition:opacity 1.2s}
+#pinfo{margin-top:4px;color:var(--dim);font-size:12px}
 #hint.show{opacity:1;animation:breathe 2.4s ease-in-out infinite}
 @keyframes breathe{50%{opacity:.45}}
 </style>
@@ -34,11 +35,12 @@ h1{position:fixed;top:max(12px,env(safe-area-inset-top));left:0;right:0;margin:0
   <span id="count"></span>
   <div id="status">拖动旋转 · 轻点散开或聚拢</div>
   <div id="hint">✦ 悄悄告诉你：点一下树顶的星星</div>
+  <div id="pinfo"></div>
 </div>
 
 <style>
 #bar{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:0 10px}
-#bar button,#bar label{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid rgba(255,216,138,.4);background:rgba(8,12,22,.62);color:var(--ink);font:15px system-ui,"PingFang SC",sans-serif;display:inline-flex;align-items:center;gap:6px;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .25s,color .25s}
+#bar button,#bar label{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid rgba(255,216,138,.4);background:rgba(8,12,22,.62);color:var(--ink);font:14px system-ui,"PingFang SC",sans-serif;display:inline-flex;align-items:center;gap:6px;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .25s,color .25s}
 #bar button:focus-visible,#bar label:focus-within{outline:2px solid var(--gold);outline-offset:2px}
 #bar .on{background:linear-gradient(180deg,#ffe2a0,#e9b04f);color:#2a1a04;border-color:#ffe2a0}
 #photo{position:absolute;opacity:0;width:1px;height:1px}
@@ -52,6 +54,8 @@ h1{position:fixed;top:max(12px,env(safe-area-inset-top));left:0;right:0;margin:0
   <button id="gesture" type="button">开启手势</button>
   <label>放入照片<input id="photo" type="file" accept="image/*" multiple></label>
   <button id="music" type="button">♪ 音乐</button>
+  <button id="share" type="button">分享</button>
+  <button id="newtree" type="button">新的树</button>
 </div>
 
 <style>
@@ -325,7 +329,7 @@ function burst(c,count){
   fwAlive=2.5;
 }
 
-// ---------- photos ----------
+// ---------- photos (shared via Firebase) ----------
 const photos=[];
 function polaroid(img){
   const w=256,ih=Math.round(w*img.height/img.width),pad=12,fh=Math.min(ih,340),cv=document.createElement('canvas');
@@ -335,19 +339,70 @@ function polaroid(img){
   g.fillStyle='#b23a3a';g.font='22px "Great Vibes",cursive';g.textAlign='center';g.fillText('Merry Christmas',cv.width/2,cv.height-12);
   return {t:new THREE.CanvasTexture(cv),ar:cv.height/cv.width};
 }
-$('photo').addEventListener('change',e=>{
-  for(const f of e.target.files){
-    const img=new Image();img.onload=()=>{
-      const {t,ar}=polaroid(img);
-      const m=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.55*ar),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide,transparent:true}));
-      const k=photos.length,h=0.12+((k*0.37)%0.7),a=k*2.4,R=cone(h)+0.25;
-      m.userData.tree=new THREE.Vector3(Math.cos(a)*R,BOT+h*H,Math.sin(a)*R);
-      m.userData.scat=new THREE.Vector3(...scatterPos()).multiplyScalar(0.6);
-      const ha=k*1.1+0.6;m.userData.heart=new THREE.Vector3(Math.cos(ha)*2.5,0.45+Math.sin(ha)*1.9,0.4);
-      group.add(m);photos.push(m);URL.revokeObjectURL(img.src);
-    };img.src=URL.createObjectURL(f);
+function hangPhoto(src){
+  const img=new Image();img.onload=()=>{
+    const {t,ar}=polaroid(img);
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.5*ar),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide,transparent:true}));
+    const k=photos.length,h=0.06+((k*0.618)%1)*0.8,a=k*2.4,R=cone(h)+0.22;
+    m.userData.tree=new THREE.Vector3(Math.cos(a)*R,BOT+h*H,Math.sin(a)*R);
+    m.userData.scat=new THREE.Vector3(...scatterPos()).multiplyScalar(0.6);
+    const ha=k*0.9+0.6,hr=2.3+(k%3)*0.35;m.userData.heart=new THREE.Vector3(Math.cos(ha)*hr,0.45+Math.sin(ha)*hr*0.8,0.4);
+    group.add(m);photos.push(m);showCount();
+  };img.src=src;
+}
+function clearPhotos(){for(const m of photos){group.remove(m);m.geometry.dispose();m.material.map.dispose();m.material.dispose();}photos.length=0;showCount();}
+// shrink a picture to a small JPEG data URL (under the database's per-photo limit)
+function shrink(file){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{
+  let side=720,q=0.78,out='';
+  for(let i=0;i<6;i++){const k=Math.min(1,side/Math.max(img.width,img.height)),cv=document.createElement('canvas');
+    cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    out=cv.toDataURL('image/jpeg',q);if(out.length<380000)break;side*=0.8;q-=0.06;}
+  URL.revokeObjectURL(img.src);ok(out);};img.onerror=no;img.src=URL.createObjectURL(file);});}
+
+const FB={apiKey:"AIzaSyC3kTF1oltc8LJ_CMyjIMoKg05yF47uhR4",authDomain:"xmas-tree-7a647.firebaseapp.com",projectId:"xmas-tree-7a647",storageBucket:"xmas-tree-7a647.firebasestorage.app",messagingSenderId:"260912922453",appId:"1:260912922453:web:b52797d3d2ff357dcb79dc"};
+const FBV='https://www.gstatic.com/firebasejs/10.12.2/';
+let fs=null,db=null,unsub=null,treeId='';
+const pinfo=$('pinfo');
+function showCount(){pinfo.textContent=photos.length?`这棵树上挂着 ${photos.length} 张照片 · 打开链接的人都能看到`:'放一张照片上去，打开这个链接的人都能看到';}
+const fsReady=(async()=>{
+  try{
+    const app=await import(FBV+'firebase-app.js');fs=await import(FBV+'firebase-firestore.js');
+    db=fs.getFirestore(app.initializeApp(FB));return true;
+  }catch(e){pinfo.textContent='照片同步暂时连不上，放的照片只会留在你自己这里';return false;}
+})();
+function currentTree(){const h=decodeURIComponent(location.hash.slice(1));return /^[a-z0-9]{4,20}$/i.test(h)?h:'main';}
+async function openTree(){
+  const id=currentTree();if(id===treeId)return;treeId=id;
+  if(unsub){unsub();unsub=null;}clearPhotos();
+  if(!(await fsReady))return;
+  const q=fs.query(fs.collection(db,'trees',id,'photos'),fs.orderBy('t'),fs.limit(80));
+  unsub=fs.onSnapshot(q,snap=>{snap.docChanges().forEach(ch=>{if(ch.type==='added'){const d=ch.doc.data();if(typeof d.img==='string'&&d.img.startsWith('data:image/'))hangPhoto(d.img);}});},
+    ()=>{pinfo.textContent='照片同步暂时连不上，稍后刷新试试';});
+}
+addEventListener('hashchange',openTree);
+openTree();
+$('photo').addEventListener('change',async e=>{
+  const files=[...e.target.files];e.target.value='';
+  for(const f of files){
+    try{
+      const img=await shrink(f);
+      if(await fsReady){pinfo.textContent='正在挂上去…';await fs.addDoc(fs.collection(db,'trees',treeId,'photos'),{img,t:Date.now()});}
+      else hangPhoto(img);
+    }catch(err){pinfo.textContent='这张照片没挂上，换一张试试';}
   }
-  e.target.value='';
+});
+$('newtree').addEventListener('click',()=>{
+  if(!confirm('开一棵新的空树？\n原来这棵不会消失，用原来的链接随时能回去。'))return;
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
+  location.hash=id;
+  showTip('这是一棵新的树 🎄 点“分享”把它发给朋友，大家放的照片都会挂在这棵树上。');setTimeout(()=>tip.style.display='none',7000);
+});
+$('share').addEventListener('click',async()=>{
+  const url=location.href;
+  try{if(navigator.share){await navigator.share({title:'一起来挂照片 🎄',text:'来我的圣诞树上挂一张照片吧',url});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  try{await navigator.clipboard.writeText(url);showTip('链接已复制，发给朋友就行：<br>'+url.replace(/[<>&"]/g,''));}
+  catch(e){showTip('把这个链接发给朋友：<br>'+url.replace(/[<>&"]/g,''));}
+  setTimeout(()=>tip.style.display='none',7000);
 });
 
 // ---------- music box (Jingle Bells, public domain) ----------
