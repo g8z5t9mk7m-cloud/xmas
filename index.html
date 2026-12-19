@@ -33,7 +33,7 @@ h1{position:fixed;top:max(12px,env(safe-area-inset-top));left:0;right:0;margin:0
 <h1>Merry Christmas</h1>
 <div id="sub">
   <span id="count"></span>
-  <div id="status">拖动旋转 · 轻点散开或聚拢</div>
+  <div id="status">拖动旋转 · 轻点散开或聚拢 · 点照片可查看或删除</div>
   <div id="hint">✦ 悄悄告诉你：点一下树顶的星星</div>
   <div id="pinfo"></div>
 </div>
@@ -77,6 +77,25 @@ h1{position:fixed;top:max(12px,env(safe-area-inset-top));left:0;right:0;margin:0
   <p>也有想见的人，就在身旁。</p>
   <p>新的一年，平安喜乐，万事胜意。</p>
   <button id="back" type="button">回到圣诞树</button>
+</div>
+
+<style>
+#sheet{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,4,10,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:16px;z-index:5}
+#sheet.show{display:flex}
+#sheet .box{width:min(92vw,380px);padding:14px;border-radius:18px;background:#0d1220;border:1px solid rgba(255,216,138,.35);text-align:center}
+#sheet img{display:block;width:100%;max-height:56vh;object-fit:contain;border-radius:10px;background:#000}
+#sheet p{margin:10px 0 4px;color:var(--dim);font-size:13px}
+#sheet .row{display:flex;gap:10px;justify-content:center;margin-top:10px}
+#sheet button{min-height:44px;padding:0 20px;border-radius:22px;border:1px solid rgba(255,216,138,.45);background:transparent;color:var(--ink);font:15px system-ui,"PingFang SC",sans-serif;cursor:pointer}
+#sheet button.del{border-color:#c0392b;color:#ff8a7a}
+#sheet button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+</style>
+<div id="sheet" role="dialog" aria-label="照片">
+  <div class="box">
+    <img id="sheetImg" alt="树上的照片">
+    <p id="sheetMsg"></p>
+    <div class="row"><button id="sheetDel" class="del" type="button">删除这张</button><button id="sheetClose" type="button">关闭</button></div>
+  </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -339,18 +358,28 @@ function polaroid(img){
   g.fillStyle='#b23a3a';g.font='22px "Great Vibes",cursive';g.textAlign='center';g.fillText('Merry Christmas',cv.width/2,cv.height-12);
   return {t:new THREE.CanvasTexture(cv),ar:cv.height/cv.width};
 }
-function hangPhoto(src){
-  const img=new Image();img.onload=()=>{
+const gone=new Set();
+function place(m,k){
+  const h=0.06+((k*0.618)%1)*0.8,a=k*2.4,R=cone(h)+0.22;
+  m.userData.tree=new THREE.Vector3(Math.cos(a)*R,BOT+h*H,Math.sin(a)*R);
+  if(!m.userData.scat)m.userData.scat=new THREE.Vector3(...scatterPos()).multiplyScalar(0.6);
+  const ha=k*0.9+0.6,hr=2.3+(k%3)*0.35;m.userData.heart=new THREE.Vector3(Math.cos(ha)*hr,0.45+Math.sin(ha)*hr*0.8,0.4);
+}
+function hangPhoto(src,id='',u=''){
+  const tree0=treeId,img=new Image();img.onload=()=>{
+    if(tree0!==treeId||(id&&gone.has(id)))return;
     const {t,ar}=polaroid(img);
     const m=new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.5*ar),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide,transparent:true}));
-    const k=photos.length,h=0.06+((k*0.618)%1)*0.8,a=k*2.4,R=cone(h)+0.22;
-    m.userData.tree=new THREE.Vector3(Math.cos(a)*R,BOT+h*H,Math.sin(a)*R);
-    m.userData.scat=new THREE.Vector3(...scatterPos()).multiplyScalar(0.6);
-    const ha=k*0.9+0.6,hr=2.3+(k%3)*0.35;m.userData.heart=new THREE.Vector3(Math.cos(ha)*hr,0.45+Math.sin(ha)*hr*0.8,0.4);
-    group.add(m);photos.push(m);showCount();
+    m.userData.id=id;m.userData.u=u;m.userData.src=src;
+    place(m,photos.length);group.add(m);photos.push(m);showCount();
   };img.src=src;
 }
-function clearPhotos(){for(const m of photos){group.remove(m);m.geometry.dispose();m.material.map.dispose();m.material.dispose();}photos.length=0;showCount();}
+function dropMesh(m){group.remove(m);m.geometry.dispose();m.material.map.dispose();m.material.dispose();}
+function removePhoto(id){
+  gone.add(id);const i=photos.findIndex(m=>m.userData.id===id);if(i<0)return;
+  dropMesh(photos[i]);photos.splice(i,1);photos.forEach(place);showCount();
+}
+function clearPhotos(){photos.forEach(dropMesh);photos.length=0;gone.clear();showCount();}
 // shrink a picture to a small JPEG data URL (under the database's per-photo limit)
 function shrink(file){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{
   let side=720,q=0.78,out='';
@@ -361,22 +390,33 @@ function shrink(file){return new Promise((ok,no)=>{const img=new Image();img.onl
 
 const FB={apiKey:"AIzaSyC3kTF1oltc8LJ_CMyjIMoKg05yF47uhR4",authDomain:"xmas-tree-7a647.firebaseapp.com",projectId:"xmas-tree-7a647",storageBucket:"xmas-tree-7a647.firebasestorage.app",messagingSenderId:"260912922453",appId:"1:260912922453:web:b52797d3d2ff357dcb79dc"};
 const FBV='https://www.gstatic.com/firebasejs/10.12.2/';
-let fs=null,db=null,unsub=null,treeId='';
+let fs=null,db=null,unsub=null,treeId='',myUid='',treeOwner='';
 const pinfo=$('pinfo');
 function showCount(){pinfo.textContent=photos.length?`这棵树上挂着 ${photos.length} 张照片 · 打开链接的人都能看到`:'放一张照片上去，打开这个链接的人都能看到';}
 const fsReady=(async()=>{
   try{
     const app=await import(FBV+'firebase-app.js');fs=await import(FBV+'firebase-firestore.js');
-    db=fs.getFirestore(app.initializeApp(FB));return true;
+    const au=await import(FBV+'firebase-auth.js');
+    const fa=app.initializeApp(FB);db=fs.getFirestore(fa);
+    try{const cred=await au.signInAnonymously(au.getAuth(fa));myUid=cred.user.uid;}catch(e){}
+    return true;
   }catch(e){pinfo.textContent='照片同步暂时连不上，放的照片只会留在你自己这里';return false;}
 })();
 function currentTree(){const h=decodeURIComponent(location.hash.slice(1));return /^[a-z0-9]{4,20}$/i.test(h)?h:'main';}
 async function openTree(){
   const id=currentTree();if(id===treeId)return;treeId=id;
-  if(unsub){unsub();unsub=null;}clearPhotos();
+  if(unsub){unsub();unsub=null;}clearPhotos();treeOwner='';
   if(!(await fsReady))return;
+  try{
+    const tref=fs.doc(db,'trees',id),ts=await fs.getDoc(tref);
+    if(ts.exists())treeOwner=ts.data().owner||'';
+    else if(myUid){await fs.setDoc(tref,{owner:myUid,t:Date.now()});treeOwner=myUid;}
+  }catch(e){}
   const q=fs.query(fs.collection(db,'trees',id,'photos'),fs.orderBy('t'),fs.limit(80));
-  unsub=fs.onSnapshot(q,snap=>{snap.docChanges().forEach(ch=>{if(ch.type==='added'){const d=ch.doc.data();if(typeof d.img==='string'&&d.img.startsWith('data:image/'))hangPhoto(d.img);}});},
+  unsub=fs.onSnapshot(q,snap=>{snap.docChanges().forEach(ch=>{
+    if(ch.type==='added'){const d=ch.doc.data();if(typeof d.img==='string'&&d.img.startsWith('data:image/'))hangPhoto(d.img,ch.doc.id,typeof d.u==='string'?d.u:'');}
+    else if(ch.type==='removed')removePhoto(ch.doc.id);
+  });},
     ()=>{pinfo.textContent='照片同步暂时连不上，稍后刷新试试';});
 }
 addEventListener('hashchange',openTree);
@@ -386,7 +426,7 @@ $('photo').addEventListener('change',async e=>{
   for(const f of files){
     try{
       const img=await shrink(f);
-      if(await fsReady){pinfo.textContent='正在挂上去…';await fs.addDoc(fs.collection(db,'trees',treeId,'photos'),{img,t:Date.now()});}
+      if(await fsReady){pinfo.textContent='正在挂上去…';if(!myUid)throw new Error('auth');await fs.addDoc(fs.collection(db,'trees',treeId,'photos'),{img,t:Date.now(),u:myUid});}
       else hangPhoto(img);
     }catch(err){pinfo.textContent='这张照片没挂上，换一张试试';}
   }
@@ -394,7 +434,7 @@ $('photo').addEventListener('change',async e=>{
 $('newtree').addEventListener('click',()=>{
   if(!confirm('开一棵新的空树？\n原来这棵不会消失，用原来的链接随时能回去。'))return;
   const id=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
-  location.hash=id;
+  location.hash=id;// openTree claims ownership of the new, empty tree
   showTip('这是一棵新的树 🎄 点“分享”把它发给朋友，大家放的照片都会挂在这棵树上。');setTimeout(()=>tip.style.display='none',7000);
 });
 $('share').addEventListener('click',async()=>{
@@ -404,6 +444,32 @@ $('share').addEventListener('click',async()=>{
   catch(e){showTip('把这个链接发给朋友：<br>'+url.replace(/[<>&"]/g,''));}
   setTimeout(()=>tip.style.display='none',7000);
 });
+
+// tap a photo: view it, and delete it if it's yours (or your tree)
+const sheet=$('sheet'),sheetImg=$('sheetImg'),sheetMsg=$('sheetMsg'),sheetDel=$('sheetDel');let sheetFor=null;
+function openSheet(m){
+  sheetFor=m;sheetImg.src=m.userData.src;
+  const mine=myUid&&m.userData.u===myUid,owner=myUid&&treeOwner===myUid;
+  const can=!!m.userData.id&&(mine||owner);
+  sheetDel.style.display=can?'':'none';
+  sheetMsg.textContent=can?(mine?'这张是你放的，可以删掉':'你是这棵树的主人，可以删掉任何一张'):'只有放这张照片的人或树的主人能删除';
+  sheet.classList.add('show');
+}
+function closeSheet(){sheet.classList.remove('show');sheetFor=null;}
+$('sheetClose').addEventListener('click',closeSheet);
+sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet();});
+sheetDel.addEventListener('click',async()=>{
+  const m=sheetFor;if(!m)return;
+  sheetDel.disabled=true;sheetMsg.textContent='正在删除…';
+  try{await fs.deleteDoc(fs.doc(db,'trees',treeId,'photos',m.userData.id));closeSheet();}
+  catch(e){sheetMsg.textContent='删除没成功，可能这张不是在这台设备上放的';}
+  sheetDel.disabled=false;
+});
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function photoAt(x,y){
+  if(!photos.length)return null;ndc.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ndc,camera);
+  const hit=ray.intersectObjects(photos,false)[0];return hit?hit.object:null;
+}
 
 // ---------- music box (Jingle Bells, public domain) ----------
 let actx=null,master=null,songGain=null,musicOn=false,songTimer=0;
@@ -489,6 +555,7 @@ canvas.addEventListener('pointermove',e=>{if(down!==e.pointerId||heartTarget)ret
 canvas.addEventListener('pointerup',e=>{
   if(down!==e.pointerId)return;down=null;if(moved>=6)return;
   if(starHit(e.clientX,e.clientY))surprise();
+  else if(!heartTarget&&photoAt(e.clientX,e.clientY))openSheet(photoAt(e.clientX,e.clientY));
   else if(heartTarget)endSurprise();
   else setTarget(target?0:1);
 });
